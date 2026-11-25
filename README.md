@@ -42,6 +42,30 @@ Keep the host ports the same as the container ports (27015). If you need a diffe
 change both the port mapping and the `PORT` variable to the same value. This makes the
 server advertise the correct port.
 
+## Web UI
+
+Click the container icon in Unraid's **Docker** tab and choose **WebUI**, or open
+`http://<unraid-ip>:27080`. From there you can:
+
+- see the server state, current map, players and uptime
+- start, stop and restart the server without restarting the container
+  (**Restart & update** checks for game and addon updates; **Quick restart** skips them)
+- change the map, send a chat message and kick players
+- use the server console: live output and commands
+- edit `server.cfg`, `mapcycle.txt`, `admins_simple.ini`, `srccoop.cfg` and `autoexec.cfg`
+- save campaign progress now, or start the campaign over
+
+Set **Web UI password** (`WEBUI_PASSWORD`) to require a password; any user name works.
+Without one, anyone on your network can control the server. Don't forward port 27080 on your
+router. If port 27080 is already in use on your Unraid server, change the host port of
+**Web UI port** in the template.
+
+If the server stops unexpectedly, the web UI restarts it. After three quick failures in a
+row it waits for you to press **Start**, so you can read the console first.
+
+Container variables (server name, passwords and so on) still come from the Unraid template.
+The web UI shows them under **Settings**, but you change them in Unraid.
+
 ## 3. Join
 
 Friends open the console in Black Mesa (enable it under *Options → Keyboard → Advanced*)
@@ -80,6 +104,8 @@ own LAN, use the Unraid server's local IP address.
 | `READYUP_TIMEOUT` | `600` | Seconds to wait for `!ready` before starting anyway. `0` means wait until everyone is ready |
 | `READYUP_IDLE_RELOAD` | `600` | Reload the current map after the server has been empty this long, so the next session waits for ready-up. `0` turns it off |
 | `EXTRA_ARGS` | *(empty)* | Extra srcds arguments, for example `-tickrate 66` |
+| `WEBUI_PASSWORD` | *(empty)* | Password for the web UI. Empty means no password |
+| `WEBUI` | `true` | `false` runs the server directly, with no web UI |
 | `PUID` / `PGID` | `99` / `100` | Owner of the files in appdata |
 
 ### Files in appdata (`/mnt/cache/appdata/blackmesa-coop`)
@@ -111,7 +137,8 @@ SourceCoop commands and votes listed in the
 
 ### Server console
 
-In Unraid, click the container icon and choose **Console**. Then run:
+The easiest way is the **Console** tab in the [web UI](#web-ui). You can also click the
+container icon in Unraid, choose **Console** and run:
 
 ```bash
 docker attach BlackMesa-Coop

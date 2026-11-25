@@ -10,6 +10,7 @@ services:
       - "27015:27015/tcp"
       - "27015:27015/udp"
       - "27020:27020/udp"   # SourceTV (optional)
+      - "27080:27080/tcp"   # Web UI
     environment:
       SERVER_NAME: "Black Mesa: Cooperative"
       SERVER_PASSWORD: ""
@@ -17,6 +18,7 @@ services:
       MAXPLAYERS: "32"
       START_MAP: "bm_c0a0a"
       UPDATE_ON_START: "true"
+      WEBUI_PASSWORD: ""
       PUID: "99"
       PGID: "100"
     volumes:

@@ -53,6 +53,7 @@ RUN dpkg --add-architecture i386 \
       libncurses5:i386 \
       libtinfo5:i386 \
       libcurl3-gnutls:i386 \
+      python3 \
  && rm -rf /var/lib/apt/lists/*
 
 # Bundled copy of SteamCMD; copied into the volume on first start so it can
@@ -64,6 +65,7 @@ RUN mkdir -p /opt/steamcmd \
 COPY --from=plugins /opt/plugins/ /opt/plugins/
 COPY scripts/  /opt/scripts/
 COPY defaults/ /opt/defaults/
+COPY webui/    /opt/webui/
 RUN sed -i 's/\r$//' /opt/scripts/*.sh /opt/defaults/* \
  && chmod +x /opt/scripts/*.sh
 
@@ -92,9 +94,13 @@ ENV DATA_DIR=/serverdata \
     READYUP=true \
     READYUP_TIMEOUT=600 \
     READYUP_IDLE_RELOAD=600 \
-    EXTRA_ARGS=""
+    EXTRA_ARGS="" \
+    WEBUI=true \
+    WEBUI_PORT=27080 \
+    WEBUI_PASSWORD="" \
+    PYTHONDONTWRITEBYTECODE=1
 
-EXPOSE 27015/tcp 27015/udp 27020/udp
+EXPOSE 27015/tcp 27015/udp 27020/udp 27080/tcp
 VOLUME ["/serverdata"]
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/opt/scripts/entrypoint.sh"]

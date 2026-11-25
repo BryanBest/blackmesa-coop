@@ -22,6 +22,8 @@ APP_ID=346680
 : "${STACK_LIMIT_KB:=8192}"
 : "${AUTOSAVE:=true}" "${RESUME_PROGRESS:=true}" "${AUTOSAVE_INTERVAL:=120}"
 : "${READYUP:=true}" "${READYUP_TIMEOUT:=600}" "${READYUP_IDLE_RELOAD:=600}"
+# Set by the web UI's "Quick restart": skip the SteamCMD and addon update checks.
+: "${QUICK_START:=false}"
 
 export HOME="${HOME:-$DATA_DIR/home}"
 
@@ -82,6 +84,8 @@ update_server() {
 if [ ! -x "$SERVER_DIR/srcds_run" ]; then
     log "Game server not found - first install will download ~30 GB, this can take a while."
     update_server || die "SteamCMD failed to install the game server."
+elif is_true "$QUICK_START"; then
+    log "Quick restart - skipping game server update."
 elif is_true "$UPDATE_ON_START"; then
     update_server || warn "SteamCMD update failed; starting the existing install."
 else
@@ -199,13 +203,17 @@ install_sourcecoop() {
     marker_set sourcecoop "$tag"
 }
 
-install_metamod    || addon_failed metamod
-install_sourcemod  || addon_failed sourcemod
-if is_true "$INSTALL_ACCELERATOR"; then
-    # Optional crash reporter: never block server startup on it.
-    install_accelerator || warn "Accelerator install/update failed; continuing without it."
+if is_true "$QUICK_START" && [ -n "$(marker_get metamod)" ] && [ -n "$(marker_get sourcemod)" ] && [ -n "$(marker_get sourcecoop)" ]; then
+    log "Quick restart - skipping addon update checks."
+else
+    install_metamod    || addon_failed metamod
+    install_sourcemod  || addon_failed sourcemod
+    if is_true "$INSTALL_ACCELERATOR"; then
+        # Optional crash reporter: never block server startup on it.
+        install_accelerator || warn "Accelerator install/update failed; continuing without it."
+    fi
+    install_sourcecoop || addon_failed sourcecoop
 fi
-install_sourcecoop || addon_failed sourcecoop
 rm -rf "${TMP_DIR:?}"/*
 
 # Plugins bundled with the image (compiled at build time). The image owns

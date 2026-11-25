@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black Mesa Co-op</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <img src="icon.svg" alt="" width="28" height="28">
+    <div>
+      <h1 id="title">Black Mesa Co-op</h1>
+      <div class="sub" id="subtitle">Connecting…</div>
+    </div>
+  </div>
+  <span class="pill" id="state-pill">…</span>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+  <button role="tab" data-tab="console" aria-selected="false">Console</button>
+  <button role="tab" data-tab="files" aria-selected="false">Config files</button>
+  <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+</nav>
+
+<div id="banner" class="banner" hidden></div>
+
+<main>
+  <!-- Overview -->
+  <section id="tab-overview" class="tab">
+    <div class="grid">
+      <div class="card span2">
+        <div class="stats">
+          <div><label>Map</label><b id="st-map">–</b></div>
+          <div><label>Players</label><b id="st-players">–</b></div>
+          <div><label>Uptime</label><b id="st-uptime">–</b></div>
+          <div><label>Join</label><b id="st-join" class="mono">–</b></div>
+        </div>
+        <div class="actions">
+          <button id="btn-start" class="primary">Start</button>
+          <button id="btn-restart" title="Restart and check for game and addon updates">Restart &amp; update</button>
+          <button id="btn-quick" title="Restart without checking for updates">Quick restart</button>
+          <button id="btn-stop" class="danger">Stop</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Change map</h2>
+        <div class="row">
+          <select id="map-select" aria-label="Map"></select>
+          <button id="btn-map" class="primary">Change</button>
+        </div>
+        <p class="hint">Campaign maps from mapcycle.txt are listed first.</p>
+      </div>
+
+      <div class="card">
+        <h2>Message players</h2>
+        <form id="say-form" class="row">
+          <input id="say-input" maxlength="200" placeholder="Shown in chat to everyone" aria-label="Message">
+          <button class="primary">Send</button>
+        </form>
+      </div>
+
+      <div class="card span2">
+        <h2>Players <span class="count" id="player-count"></span></h2>
+        <table class="players">
+          <thead><tr><th>Name</th><th class="num">Score</th><th class="num">Connected</th><th></th></tr></thead>
+          <tbody id="player-rows"><tr><td colspan="4" class="empty">No players online.</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Campaign progress</h2>
+        <dl class="kv">
+          <dt>Autosave</dt><dd id="as-enabled">–</dd>
+          <dt>Saved map</dt><dd id="as-map">–</dd>
+          <dt>Players with saved gear</dt><dd id="as-players">–</dd>
+          <dt>Last saved</dt><dd id="as-updated">–</dd>
+        </dl>
+        <div class="actions">
+          <button id="btn-save">Save now</button>
+          <button id="btn-reset" class="danger">Start campaign over…</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Installed</h2>
+        <dl class="kv">
+          <dt>Game build</dt><dd id="v-game">–</dd>
+          <dt>Metamod:Source</dt><dd id="v-metamod">–</dd>
+          <dt>SourceMod</dt><dd id="v-sourcemod">–</dd>
+          <dt>SourceCoop</dt><dd id="v-sourcecoop">–</dd>
+          <dt>Accelerator</dt><dd id="v-accelerator">–</dd>
+          <dt>Disk</dt><dd id="v-disk">–</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- Console -->
+  <section id="tab-console" class="tab" hidden>
+    <div class="card console-card">
+      <div class="console-tools">
+        <div class="quick">
+          <button data-cmd="status">status</button>
+          <button data-cmd="sm plugins list">sm plugins list</button>
+          <button data-cmd="sm_reloadadmins">sm_reloadadmins</button>
+          <button data-cmd="maps *">maps *</button>
+        </div>
+        <label class="check"><input type="checkbox" id="autoscroll" checked> Follow output</label>
+      </div>
+      <pre id="console" class="console" aria-live="off"></pre>
+      <form id="cmd-form" class="cmd">
+        <span class="prompt">&gt;</span>
+        <input id="cmd-input" autocomplete="off" spellcheck="false" placeholder="Type a console command and press Enter" aria-label="Console command">
+        <button class="primary">Run</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Files -->
+  <section id="tab-files" class="tab" hidden>
+    <div class="files">
+      <ul id="file-list" class="file-list"></ul>
+      <div class="card editor-card">
+        <div class="editor-head">
+          <div><b id="file-label">Select a file</b><div class="hint mono" id="file-path"></div></div>
+          <div class="actions">
+            <span id="file-dirty" class="dirty" hidden>Unsaved changes</span>
+            <button id="btn-revert">Revert</button>
+            <button id="btn-file-save" class="primary">Save</button>
+          </div>
+        </div>
+        <textarea id="editor" spellcheck="false" disabled></textarea>
+        <p class="hint" id="file-hint">Most changes take effect after a map change or restart. After editing admins, run <code>sm_reloadadmins</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="tab-settings" class="tab" hidden>
+    <div class="card">
+      <h2>Container variables</h2>
+      <p class="hint">These come from the container template. To change them, edit the container in Unraid's <b>Docker</b> tab and click <b>Apply</b>.</p>
+      <table class="settings"><tbody id="settings-rows"></tbody></table>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

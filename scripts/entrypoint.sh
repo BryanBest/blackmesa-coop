@@ -9,7 +9,10 @@ DATA_DIR="${DATA_DIR:-/serverdata}"
 
 if [ "$(id -u)" -ne 0 ]; then
     # Already unprivileged (e.g. --user was passed); just run.
-    exec /opt/scripts/start.sh
+    case "${WEBUI:-true}" in
+        1|[Tt]rue|[Yy]es|[Oo]n) exec python3 -u /opt/webui/manager.py ;;
+        *) exec /opt/scripts/start.sh ;;
+    esac
 fi
 
 if ! getent group "$PGID" >/dev/null; then
@@ -34,4 +37,13 @@ fi
 
 umask "${UMASK:-000}"
 export HOME="$DATA_DIR/home"
-exec gosu "$PUID:$PGID" /opt/scripts/start.sh
+
+# The web UI supervises start.sh (and so srcds) and passes the container's
+# console through, so `docker attach` keeps working. WEBUI=false runs the
+# server directly, as before.
+case "${WEBUI:-true}" in
+    1|[Tt]rue|[Yy]es|[Oo]n)
+        exec gosu "$PUID:$PGID" python3 -u /opt/webui/manager.py ;;
+    *)
+        exec gosu "$PUID:$PGID" /opt/scripts/start.sh ;;
+esac
