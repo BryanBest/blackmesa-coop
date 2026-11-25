@@ -30,7 +30,7 @@ public Plugin myinfo =
 	name = "SourceCoop Autosave",
 	author = "blackmesa-coop",
 	description = "Saves the current map and player equipment, and restores them after a restart",
-	version = "1.0.0",
+	version = "1.0.1",
 	url = "https://github.com/BryanBest/blackmesa-coop"
 };
 
@@ -63,6 +63,10 @@ public void OnPluginStart()
 	{
 		CreateDirectory(path, 511);
 	}
+
+	// Rewrite the combined file from the per-player saves, so a file written
+	// by an older version of this plugin loads correctly on the first restore.
+	RebuildCombined();
 
 	CreateTimer(10.0, Timer_Tick, _, TIMER_REPEAT);
 }
@@ -194,11 +198,17 @@ void SaveAll()
 			if (g_smPending.GetValue(sid, dummy))
 				continue;
 
+			// Copy this player's section into its own tree rooted at the
+			// account id, so the file has a well-defined layout.
+			KeyValues player = new KeyValues(sid);
+			player.Import(kv);
+			EnsureLoadable(player);
+
 			char playerPath[PLATFORM_MAX_PATH];
 			BuildPath(Path_SM, playerPath, sizeof(playerPath), "%s/%s/%s.txt", SAVE_DIR, PLAYERS_DIR, sid);
-			// Exports from the current position: writes this player's section.
-			if (kv.ExportToFile(playerPath))
+			if (player.ExportToFile(playerPath))
 				saved++;
+			delete player;
 		}
 		while (kv.GotoNextKey(true));
 	}
@@ -211,7 +221,32 @@ void SaveAll()
 	}
 }
 
-// Concatenates players/*.txt into autosave.txt: "SaveData" { <sections> }
+// SourceCoop's sc_load needs every player section to contain both a "weapons"
+// and an "ammo" section. KeyValues drops empty sections when it writes a file,
+// so a player with no weapons (e.g. during the intro maps) would be saved
+// without "weapons" and rejected on load. A plain value inside the section
+// keeps it in the file; sc_load only reads sub-sections there, so it is ignored.
+// Operates on the player node at the current position and returns to it.
+void EnsureLoadable(KeyValues kv)
+{
+	static const char sections[][] = { "weapons", "ammo" };
+	for (int i = 0; i < sizeof(sections); i++)
+	{
+		kv.JumpToKey(sections[i], true);
+		if (kv.GotoFirstSubKey(false))
+		{
+			kv.GoBack();
+		}
+		else
+		{
+			kv.SetNum("_keep", 0);
+		}
+		kv.GoBack();
+	}
+}
+
+// Merges players/<accountid>.txt into autosave.txt, the format sc_load reads:
+// "SaveData" { "<accountid>" { "hp" .. "armor" .. "weapons" {..} "ammo" {..} } }
 void RebuildCombined()
 {
 	char dirPath[PLATFORM_MAX_PATH], outPath[PLATFORM_MAX_PATH], newPath[PLATFORM_MAX_PATH];
@@ -223,41 +258,58 @@ void RebuildCombined()
 	if (dir == null)
 		return;
 
-	File out = OpenFile(newPath, "w");
-	if (out == null)
-	{
-		delete dir;
-		LogError("Could not write %s", newPath);
-		return;
-	}
+	KeyValues combined = new KeyValues("SaveData");
+	int count = 0;
 
-	out.WriteLine("\"SaveData\"");
-	out.WriteLine("{");
-
-	char name[PLATFORM_MAX_PATH], filePath[PLATFORM_MAX_PATH], line[1024];
+	char name[PLATFORM_MAX_PATH], filePath[PLATFORM_MAX_PATH], sid[32];
 	FileType type;
 	while (dir.GetNext(name, sizeof(name), type))
 	{
-		if (type != FileType_File || StrContains(name, ".txt") == -1)
+		int ext = StrContains(name, ".txt");
+		if (type != FileType_File || ext <= 0 || ext != strlen(name) - 4)
 			continue;
+
+		// The file name is the account id.
+		strcopy(sid, sizeof(sid), name);
+		sid[ext] = 0;
 
 		FormatEx(filePath, sizeof(filePath), "%s/%s", dirPath, name);
-		File fin = OpenFile(filePath, "r");
-		if (fin == null)
-			continue;
-		while (fin.ReadLine(line, sizeof(line)))
+		KeyValues player = new KeyValues(sid);
+		if (!player.ImportFromFile(filePath))
 		{
-			out.WriteString(line, false);
+			LogError("Could not parse %s; skipping it", filePath);
+			delete player;
+			continue;
 		}
-		delete fin;
-		out.WriteLine("");
+
+		// Older files may nest the player under its id; otherwise the
+		// player's keys are at the top level.
+		player.JumpToKey(sid);
+
+		combined.JumpToKey(sid, true);
+		combined.Import(player);
+		combined.SetSectionName(sid); // Import also copies the source's name
+		EnsureLoadable(combined);
+		combined.GoBack();
+		count++;
+		delete player;
 	}
-	out.WriteLine("}");
-	delete out;
 	delete dir;
 
-	DeleteFile(outPath);
-	RenameFile(outPath, newPath);
+	if (count > 0)
+	{
+		combined.Rewind();
+		if (combined.ExportToFile(newPath))
+		{
+			DeleteFile(outPath);
+			RenameFile(outPath, newPath);
+		}
+		else
+		{
+			LogError("Could not write %s", newPath);
+		}
+	}
+	delete combined;
 }
 
 // --------------------------------------------------------------------------
