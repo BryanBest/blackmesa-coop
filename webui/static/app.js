@@ -106,7 +106,9 @@ function renderStatus() {
   document.title = (q ? q.name : "Black Mesa Co-op") + " – Server manager";
   $("subtitle").textContent = q ? `${q.game} · port ${s.game_port}${q.password ? " · password protected" : " · open server"}`
     : srv.state === "starting" ? (s.installed ? "Server is starting…" : "Installing the game server (about 30 GB on first start)…")
+    : srv.pid ? "Server is running, but not answering status queries, so map and players are unknown."
     : srv.state === "crashed" ? "Server is not running. Check the console." : "Server is not running.";
+  $("subtitle").title = s.query_error ? "Status query: " + s.query_error : "";
 
   $("st-map").textContent = q ? q.map : "–";
   $("st-players").textContent = q ? `${q.players - q.bots} / ${q.max_players}` : "–";

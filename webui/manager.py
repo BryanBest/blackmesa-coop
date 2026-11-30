@@ -406,25 +406,63 @@ def forward_stdin():
 # --------------------------------------------------------------------------
 
 
-def _a2s(request, timeout=1.0):
+QUERY = {"host": None, "error": None}
+
+
+def _query_hosts():
+    """Addresses to try: the last one that answered, loopback, then the container's own IPs."""
+    hosts = [QUERY["host"], "127.0.0.1"]
+    try:
+        hosts += socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        pass
+    seen, out = set(), []
+    for h in hosts:
+        if h and h not in seen:
+            seen.add(h)
+            out.append(h)
+    return out
+
+
+def _a2s_host(host, request, timeout):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.settimeout(timeout)
+    want = b"I" if request[4:5] == b"T" else b"D"
     try:
-        sock.sendto(request, ("127.0.0.1", GAME_PORT))
-        data, _ = sock.recvfrom(65535)
-        if data[4:5] == b"A":  # challenge
-            challenge = data[5:9]
-            if request[4:5] == b"T":
-                request = request + challenge
-            else:
-                request = request[:5] + challenge
-            sock.sendto(request, ("127.0.0.1", GAME_PORT))
+        sock.sendto(request, (host, GAME_PORT))
+        for _ in range(4):
             data, _ = sock.recvfrom(65535)
-        if data[:4] != b"\xff\xff\xff\xff":
-            raise ValueError("split or invalid packet")
-        return data[4:]
+            if data[:4] == b"\xfe\xff\xff\xff":
+                raise ValueError("split-packet reply (not supported)")
+            if data[:4] != b"\xff\xff\xff\xff":
+                raise ValueError("invalid reply header %r" % data[:5])
+            kind = data[4:5]
+            if kind == b"A":  # challenge: repeat the request with it
+                challenge = data[5:9]
+                request = request + challenge if want == b"I" else request[:5] + challenge
+                sock.sendto(request, (host, GAME_PORT))
+                continue
+            if kind == want:
+                return data[4:]
+            raise ValueError("unexpected reply type %r" % kind)
+        raise ValueError("too many challenges")
     finally:
         sock.close()
+
+
+def _a2s(request, timeout=1.5):
+    errors = []
+    for host in _query_hosts():
+        try:
+            data = _a2s_host(host, request, timeout)
+            QUERY["host"] = host
+            return data
+        except socket.timeout:
+            errors.append("%s: no reply" % host)
+        except (OSError, ValueError) as e:
+            errors.append("%s: %s" % (host, e))
+        timeout = 0.7  # keep the fallbacks quick
+    raise ValueError("; ".join(errors))
 
 
 def _cstr(data, pos):
@@ -471,7 +509,9 @@ def parse_players(data):
 def query_server():
     try:
         info = parse_info(_a2s(b"\xff\xff\xff\xffTSource Engine Query\x00"))
-    except (OSError, ValueError, IndexError, struct.error):
+        QUERY["error"] = None
+    except (OSError, ValueError, IndexError, struct.error) as e:
+        QUERY["error"] = str(e) or e.__class__.__name__
         return None, []
     players = []
     try:
@@ -585,13 +625,15 @@ def settings():
 
 
 def status():
-    info, players = query_server()
     srv = SERVER.info()
+    info, players = query_server() if srv["pid"] else (None, [])
     if srv["state"] == "starting" and info:
         SERVER.state = srv["state"] = "running"
     return {
         "server": srv,
         "query": info,
+        "query_error": QUERY["error"] if srv["pid"] else None,
+        "query_host": QUERY["host"],
         "players": players,
         "versions": versions(),
         "autosave": autosave_info(),
