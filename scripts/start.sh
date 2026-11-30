@@ -194,8 +194,9 @@ install_sourcecoop() {
     fi
     json="$(curl -fsSL --retry 3 -H 'Accept: application/vnd.github+json' "$api")" || return 1
     tag="$(jq -r '.tag_name' <<<"$json")"
-    url="$(jq -r '[.assets[].browser_download_url | select(test("bms\\.zip$"))][0] // empty' <<<"$json")"
-    [ -n "$url" ] || { warn "No *bms.zip asset in SourceCoop release $tag"; return 1; }
+    # Asset names vary by release: "...-bms.zip" (v1.6) or "...-bms-build597.zip" (v1.7-beta1).
+    url="$(jq -r '[.assets[].browser_download_url | select(test("[-_]bms([-_][^/]*)?[.]zip$"))][0] // empty' <<<"$json")"
+    [ -n "$url" ] || { warn "No BMS (*bms*.zip) asset in SourceCoop release $tag"; return 1; }
     [ "$tag" = "$(marker_get sourcecoop)" ] && { log "SourceCoop $tag is up to date."; return 0; }
     log "Installing SourceCoop $tag..."
     download "$url" "$TMP_DIR/sc.zip" || return 1
